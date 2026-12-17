@@ -599,8 +599,8 @@ ${form.content}`;
     let failedBucket: string | null = null;
 
     // Limites de tamanho (evita que o upload trave a meio caminho e gere "Failed to fetch")
-    const MAX_AUDIO_MB = 45;
-    const MAX_ATTACHMENT_MB = 20;
+    const MAX_AUDIO_MB = 20; // jsDelivr não serve arquivos acima de 20 MB
+    const MAX_ATTACHMENT_MB = 10;
 
     try {
       // Validação prévia de tamanho, ANTES de tentar subir qualquer coisa
