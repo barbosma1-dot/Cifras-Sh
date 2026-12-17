@@ -9,6 +9,7 @@ import { useBackButton } from '../hooks/useBackButton';
 import { detectScorePage } from '../lib/scoreDetector';
 import { loadScoreSource, createScoreAttachment, formatPageRanges, type ScoreAttachment } from '../lib/scorePdf';
 import { removeStorageFilesByUrl } from '../lib/storageCleanup';
+const KEEP_ORIGINAL_PDF = false; // não guarda o PDF original da importação (economiza Storage)
 
 // Configuração do worker do PDF.js
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker;
@@ -354,7 +355,7 @@ export default function PDFImporter({ onClose, onImportComplete, bookId, mission
 
       // Sobe o PDF original para permitir reimportar depois sem pedir o
       // arquivo de novo. Melhor esforço: se falhar, a importação continua.
-      if (file) {
+      if (file && KEEP_ORIGINAL_PDF) {
         try {
           const path = `${batch.id}/${file.name}`;
           const { error: uploadError } = await supabase.storage
