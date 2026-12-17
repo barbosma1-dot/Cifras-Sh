@@ -40,19 +40,30 @@ export const supabase = createClient(
 //     supabase.from('chords').select('*').order('title').range(from, to)
 //   );
 const SUPABASE_PAGE_SIZE = 1000;
+// Quantas páginas são pedidas AO MESMO TEMPO. Antes eram uma de cada vez (uma
+// biblioteca de ~2.100 cifras = 3 viagens ao servidor em fila); agora as 3
+// vão juntas, o que corta o tempo de carregamento da lista de cifras.
+const PARALLEL_PAGES = 3;
 
 export async function fetchAllRows<T>(
   buildQuery: (from: number, to: number) => PromiseLike<{ data: any; error: any }>
 ): Promise<{ data: T[]; error: any }> {
   let all: T[] = [];
-  let from = 0;
+  let page = 0;
   while (true) {
-    const { data, error } = await buildQuery(from, from + SUPABASE_PAGE_SIZE - 1);
-    if (error) return { data: all, error };
-    const batch = (data as T[]) || [];
-    all = all.concat(batch);
-    if (batch.length < SUPABASE_PAGE_SIZE) break;
-    from += SUPABASE_PAGE_SIZE;
+    const requests = Array.from({ length: PARALLEL_PAGES }, (_, i) => {
+      const from = (page + i) * SUPABASE_PAGE_SIZE;
+      return Promise.resolve(buildQuery(from, from + SUPABASE_PAGE_SIZE - 1));
+    });
+    const results = await Promise.all(requests);
+    // Lê na ordem das páginas; ao achar a primeira página incompleta, termina
+    // (erros de páginas depois dela, que seriam vazias, são ignorados).
+    for (const { data, error } of results) {
+      if (error) return { data: all, error };
+      const batch = (data as T[]) || [];
+      all = all.concat(batch);
+      if (batch.length < SUPABASE_PAGE_SIZE) return { data: all, error: null };
+    }
+    page += PARALLEL_PAGES;
   }
-  return { data: all, error: null };
 }
