@@ -10,7 +10,7 @@ import Login from './components/Login';
 import Dashboard from './components/Dashboard';
 import RepertoireDetail from './components/RepertoireDetail';
 import SplashScreen from './components/SplashScreen';
-import { WifiOff } from 'lucide-react';
+import { WifiOff, RefreshCw } from 'lucide-react';
 import { Repertoire } from './types';
 import { withTimeout } from './lib/withTimeout';
 import { getGoogleData, isPlaceholderName } from './googleProfile';
@@ -58,6 +58,8 @@ export default function App() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [usingCachedAuth, setUsingCachedAuth] = useState(false);
+  // Servidor (Supabase) não respondeu e não há login salvo no aparelho: mostra tela com botão "Tentar de novo".
+  const [serverDown, setServerDown] = useState(false);
   const [publicRepertoireId, setPublicRepertoireId] = useState<string | null>(null);
   const [publicRepertoire, setPublicRepertoire] = useState<Repertoire | null>(null);
   const [publicRepertoireLoading, setPublicRepertoireLoading] = useState(false);
@@ -143,6 +145,8 @@ export default function App() {
           setSession({ user: cachedUser });
           setProfile(cachedProfile);
           setUsingCachedAuth(true);
+        } else {
+          setServerDown(true);
         }
         setLoading(false);
       }
@@ -163,6 +167,27 @@ export default function App() {
 
     return () => subscription.unsubscribe();
   }, []);
+
+  // Vigia: a tela de abertura nunca fica infinita. Se passar de 15 s carregando,
+  // mostra a tela "Servidor indisponível" (com botão de tentar de novo).
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setTimeout(() => {
+      setLoading(false);
+      setServerDown(true);
+    }, 15000);
+    return () => clearTimeout(timer);
+  }, [loading]);
+
+  function retryStartup() {
+    setServerDown(false);
+    setLoading(true);
+    if (session?.user) {
+      fetchProfile(session.user.id, session.user);
+    } else {
+      window.location.reload();
+    }
+  }
 
   async function fetchProfile(uid: string, user?: any) {
     try {
@@ -200,12 +225,14 @@ export default function App() {
         
         if (createError) {
           console.error('Error creating profile:', createError);
+          setServerDown(true);
           setLoading(false);
           return;
         }
         data = created;
       } else if (fetchError) {
         console.error('Profile fetch error:', fetchError);
+        setServerDown(true);
         setLoading(false);
         return;
       }
@@ -257,6 +284,7 @@ export default function App() {
       setProfile(profileData);
       cacheProfile(profileData, user);
       setUsingCachedAuth(false);
+      setServerDown(false);
     } catch (err) {
       console.error('Error in fetchProfile (possível falta de conexão):', err);
 
@@ -265,6 +293,8 @@ export default function App() {
       if (cachedProfile && cachedProfile.id === uid) {
         setProfile(cachedProfile);
         setUsingCachedAuth(true);
+      } else {
+        setServerDown(true);
       }
     } finally {
       setLoading(false);
@@ -299,6 +329,30 @@ export default function App() {
 
   if (loading) {
     return <SplashScreen />;
+  }
+
+  // Servidor não respondeu e não existe login salvo no aparelho para abrir offline.
+  if (serverDown && !profile && !publicRepertoire) {
+    return (
+      <div className="min-h-screen bg-brand-blue flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl p-8 max-w-sm w-full text-center space-y-3">
+          <WifiOff className="w-10 h-10 text-orange-500 mx-auto" />
+          <p className="text-slate-800 font-semibold">Servidor indisponível</p>
+          <p className="text-slate-500 text-sm">
+            Não conseguimos falar com o servidor agora. Verifique sua internet ou
+            tente novamente em alguns minutos. Se você já usou o app neste aparelho
+            com internet, os repertórios salvos continuam disponíveis offline.
+          </p>
+          <button
+            onClick={retryStartup}
+            className="mt-2 w-full bg-orange-500 text-white font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2"
+          >
+            <RefreshCw className="w-4 h-4" />
+            Tentar de novo
+          </button>
+        </div>
+      </div>
+    );
   }
 
   if (!session) {
