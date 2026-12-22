@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X, ExternalLink, WifiOff, Download, CheckCircle2, Loader2, AlertTriangle } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import LaudesViewer from './LaudesViewer';
 
 interface LiturgyViewerProps {
   title: string;
@@ -46,7 +47,7 @@ const LITURGY_CACHE_NAME = 'liturgia-cache'; // precisa bater com o cacheName em
  * quando o conteúdo salvo estava perfeito. Por isso não existe mais estado
  * "suspeito" aqui: se o `fetch` não lançou erro, tratamos como salvo.
  */
-export default function LiturgyViewer({ title, url, onClose }: LiturgyViewerProps) {
+function LiturgyIframeViewer({ title, url, onClose }: LiturgyViewerProps) {
   const isOnline = useOnlineStatus();
   const [saveState, setSaveState] = useState<'idle' | 'checking' | 'saving' | 'saved' | 'error' | 'unsupported'>('checking');
 
@@ -192,4 +193,16 @@ export default function LiturgyViewer({ title, url, onClose }: LiturgyViewerProp
       </div>
     </div>
   );
+}
+
+/**
+ * Ponto de entrada único. As Laudes da Paulus NÃO abrem em iframe (no celular
+ * o site recusava/travava a tela): usam o LaudesViewer, que busca o texto no
+ * servidor. Os demais recursos litúrgicos continuam no iframe de antes.
+ */
+export default function LiturgyViewer(props: LiturgyViewerProps) {
+  if (/paulus\.com\.br/i.test(props.url)) {
+    return <LaudesViewer title={props.title} url={props.url} onClose={props.onClose} />;
+  }
+  return <LiturgyIframeViewer {...props} />;
 }
