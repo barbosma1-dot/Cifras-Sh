@@ -25,6 +25,7 @@ import {
 } from '../lib/voiceDivision';
 import { readSel, type LineSpan } from '../lib/annotationSpans';
 import { ScopeChip, ScopePicker } from './AnnotationParts';
+import { renderInlineChords, toScreenText, toStoredText, type ChordTools } from '../lib/inlineChords';
 
 /**
  * Camada "Divisão de voz": marca-texto colorido nas sílabas que cada voz
@@ -37,7 +38,7 @@ import { ScopeChip, ScopePicker } from './AnnotationParts';
 // Letra própria da voz (usada por wrapLine)
 // ---------------------------------------------------------------------------
 
-export function VoiceAltLyrics({ marks }: { marks: VoiceMark[] }) {
+export function VoiceAltLyrics({ marks, chordTools }: { marks: VoiceMark[]; chordTools: ChordTools }) {
   const alts = marks.filter(m => m.last && m.text);
   if (alts.length === 0) return null;
   return (
@@ -51,7 +52,7 @@ export function VoiceAltLyrics({ marks }: { marks: VoiceMark[] }) {
             style={{ '--voice-ink': v.ink, '--voice-hl': v.hl } as CSSProperties}
           >
             <span className="text-[0.7em] font-black uppercase tracking-wide mr-1">{v.label}:</span>
-            <span style={{ background: v.hl, color: VOICE_HL_TEXT, borderRadius: 3, padding: '0 2px' }}>{m.text}</span>
+            <span style={{ background: v.hl, color: VOICE_HL_TEXT, borderRadius: 3, padding: '0 2px' }}>{renderInlineChords(m.text || '', chordTools, 'font-black')}</span>
           </p>
         );
       })}
@@ -184,6 +185,7 @@ export function VoiceBarReopen({ onClick }: { onClick: () => void }) {
 // ---------------------------------------------------------------------------
 
 export function VoicePanel({
+  chordTools,
   ctx,
   items,
   fromCache,
@@ -196,6 +198,7 @@ export function VoicePanel({
   barVisible,
   onToggleBar
 }: {
+  chordTools: ChordTools;
   ctx: AnnotationContext;
   items: { a: ChordAnnotation; anchor: ResolvedAnchor }[];
   /** Barra de chips de voz visível no rodapé? */
@@ -274,7 +277,7 @@ export function VoicePanel({
                   {pv.text && (
                     <p className="mt-2 text-sm whitespace-pre-line break-words" style={{ color: def?.ink }}>
                       <span className="text-[10px] font-black uppercase tracking-wide text-slate-400 block">Letra desta voz</span>
-                      {pv.text}
+                      {renderInlineChords(pv.text, chordTools, 'font-black')}
                     </p>
                   )}
 
@@ -355,6 +358,7 @@ function mainLyricOf(lines: string[], start: number, end: number): string {
 }
 
 export function VoiceForm({
+  chordTools,
   ctx,
   form,
   lines,
@@ -363,6 +367,7 @@ export function VoiceForm({
   onClose,
   onSaved
 }: {
+  chordTools: ChordTools;
   ctx: AnnotationContext;
   form: VoiceFormState;
   lines: string[];
@@ -388,7 +393,7 @@ export function VoiceForm({
 
   const [voice, setVoice] = useState<VoiceId | null>(initial.voice);
   const [diffOn, setDiffOn] = useState(!!initial.text);
-  const [text, setText] = useState(initial.text);
+  const [text, setText] = useState(() => toScreenText(initial.text || '', chordTools));
   const [scope, setScope] = useState<AnnotationScope>(editing?.scope || 'user');
   const [missionId, setMissionId] = useState<string>(editing?.mission_id || writableMissions[0]?.id || '');
   const [saving, setSaving] = useState(false);
@@ -411,7 +416,7 @@ export function VoiceForm({
     setError('');
     try {
       const mission_id = scope === 'user' ? null : missionId;
-      const base = buildVoicePayload(voice, diffOn ? text : '', mainLyric);
+      const base = buildVoicePayload(voice, diffOn ? toStoredText(text, initial.text || '', chordTools) : '', mainLyric);
       const prev = (editing?.payload || {}) as Record<string, unknown>;
       const marks: Record<string, unknown> =
         form.mode === 'new' ? { spans: form.spans, sel: form.sel } : { ...(prev.spans ? { spans: prev.spans } : {}), ...(prev.sel ? { sel: prev.sel } : {}) };

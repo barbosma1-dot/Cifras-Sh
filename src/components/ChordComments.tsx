@@ -28,6 +28,7 @@ import {
   titleColor,
   type CommentColor
 } from '../lib/commentColors';
+import { renderInlineChords, toScreenText, toStoredText, type ChordTools } from '../lib/inlineChords';
 import { ScopeChip, ScopePicker } from './AnnotationParts';
 import { VoiceAltLyrics, VoiceBarReopen, VoiceChips, VoiceForm, VoicePanel, type VoiceFormState } from './ChordVoices';
 import {
@@ -86,6 +87,7 @@ export interface LineDecor {
   syl: SylDecor;
   /** Comentários a mostrar logo ACIMA da primeira linha do trecho (o viewer sobe o cartão acima da linha de acordes, se houver). */
   notes: Map<number, NoteView[]>;
+  chordTools: ChordTools;
   onNoteHide: (id: string) => void;
   onNoteShow: (id: string) => void;
   onNoteEdit: (id: string) => void;
@@ -108,7 +110,7 @@ function NoteCard({ n, d, dim }: { n: NoteView; d: LineDecor; dim: boolean }) {
       >
         <span className="w-2 h-2 rounded-full shrink-0" style={{ background: pal.main }} />
         <MessageSquare className="w-3 h-3 shrink-0" />
-        <span className="truncate">{n.title || 'Comentário'}</span>
+        <span className="truncate">{n.title ? renderInlineChords(n.title, d.chordTools, 'font-black') : 'Comentário'}</span>
         <Eye className="w-3 h-3 shrink-0 opacity-70" />
       </button>
     );
@@ -122,7 +124,7 @@ function NoteCard({ n, d, dim }: { n: NoteView; d: LineDecor; dim: boolean }) {
       <div className="flex items-start gap-1.5">
         <div className="min-w-0 flex-1">
           <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5">
-            {n.title && <p className="font-black break-words">{n.title}</p>}
+            {n.title && <p className="font-black break-words">{renderInlineChords(n.title, d.chordTools)}</p>}
             {/* "Só eu" / "Missão" é só um selo: a cor vem do título */}
             <span
               className="inline-flex items-center gap-0.5 rounded-full border px-1.5 py-px text-[0.72em] font-bold uppercase tracking-wide bg-white/70"
@@ -132,7 +134,7 @@ function NoteCard({ n, d, dim }: { n: NoteView; d: LineDecor; dim: boolean }) {
               {n.scope === 'user' ? 'Só eu' : n.scope === 'public' ? 'Todos' : 'Missão'}
             </span>
           </div>
-          {n.body && <p className="whitespace-pre-wrap break-words">{n.body}</p>}
+          {n.body && <p className="whitespace-pre-wrap break-words">{renderInlineChords(n.body, d.chordTools)}</p>}
         </div>
         <button
           type="button"
@@ -170,7 +172,7 @@ export function wrapLine(el: ReactElement, idx: number, d: LineDecor): ReactElem
       {notes && notes.map(n => <NoteCard key={n.id} n={n} d={d} dim={!!d.dim && d.dim.has(n.line) && !d.selectMode} />)}
       <div className={dimmed ? 'opacity-30' : undefined}>
         {el}
-        {voiceMarks && <VoiceAltLyrics marks={voiceMarks} />}
+        {voiceMarks && <VoiceAltLyrics marks={voiceMarks} chordTools={d.chordTools} />}
       </div>
     </div>
   );
@@ -189,6 +191,8 @@ interface UseChordCommentsOptions {
   /** Chamado ao entrar no modo de seleção (ex.: pausar a auto rolagem). */
   onStartSelect?: () => void;
   notify: (message: string, type: 'success' | 'error') => void;
+  /** Transposição dos acordes entre colchetes no texto das anotações. */
+  chordTools: ChordTools;
 }
 
 type FormState =
@@ -289,12 +293,14 @@ function saveTitlesOff(chordId: string, set: Set<string>) {
 
 /** Chips de títulos (selecionado = comentário aparece no texto) + "Todos" / "Nenhum". */
 function TitleFilterChips({
+  chordTools,
   titles,
   off,
   onToggle,
   onAll,
   onNone
 }: {
+  chordTools: ChordTools;
   titles: TitleOption[];
   off: Set<string>;
   onToggle: (key: string) => void;
@@ -337,7 +343,7 @@ function TitleFilterChips({
             >
               <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: pal.main, opacity: on ? 1 : 0.45 }} />
               {on && <Check className="w-3 h-3 shrink-0" />}
-              <span className="truncate">{t.label}</span>
+              <span className="truncate">{renderInlineChords(t.label, chordTools, 'font-black')}</span>
               <span className="opacity-60">{t.count}</span>
             </button>
           );
@@ -349,6 +355,7 @@ function TitleFilterChips({
 
 /** Acesso rápido (ícone de filtro no rodapé). */
 function TitleFilterModal(props: {
+  chordTools: ChordTools;
   titles: TitleOption[];
   off: Set<string>;
   onToggle: (key: string) => void;
@@ -362,12 +369,12 @@ function TitleFilterModal(props: {
       <p className="text-xs text-slate-500 pb-3">
         Toque nos títulos para mostrar ou esconder os comentários no texto. Os comentários escondidos continuam salvos.
       </p>
-      <TitleFilterChips titles={props.titles} off={props.off} onToggle={props.onToggle} onAll={props.onAll} onNone={props.onNone} />
+      <TitleFilterChips chordTools={props.chordTools} titles={props.titles} off={props.off} onToggle={props.onToggle} onAll={props.onAll} onNone={props.onNone} />
     </Modal>
   );
 }
 
-export function useChordComments({ chordId, content, enabled, readOnly, onStartSelect, notify }: UseChordCommentsOptions) {
+export function useChordComments({ chordId, content, enabled, readOnly, onStartSelect, notify, chordTools }: UseChordCommentsOptions) {
   const [ctx, setCtx] = useState<AnnotationContext | null>(null);
   const [list, setList] = useState<ChordAnnotation[]>([]);
   const [fromCache, setFromCache] = useState(false);
@@ -698,6 +705,7 @@ export function useChordComments({ chordId, content, enabled, readOnly, onStartS
       selectMode,
       syl,
       notes,
+      chordTools,
       onNoteHide: hideNote,
       onNoteShow: showNote,
       onNoteEdit: id => {
@@ -707,7 +715,7 @@ export function useChordComments({ chordId, content, enabled, readOnly, onStartS
       voices: voiceView.marks,
       dim: voiceView.dim
     };
-  }, [enabled, ctx, liveComments, commentsShown, collapsedNotes, titlesOff, colorOf, selectMode, sylA, sylB, voiceView, hideNote, showNote]);
+  }, [enabled, ctx, liveComments, commentsShown, collapsedNotes, titlesOff, colorOf, selectMode, sylA, sylB, voiceView, hideNote, showNote, chordTools]);
 
   const cancelSelect = useCallback(() => {
     setSelectMode(false);
@@ -760,6 +768,7 @@ export function useChordComments({ chordId, content, enabled, readOnly, onStartS
     <>
       {panelOpen && (
         <CommentsPanel
+          chordTools={chordTools}
           ctx={ctx!}
           items={resolved}
           titles={titleOptions}
@@ -793,6 +802,7 @@ export function useChordComments({ chordId, content, enabled, readOnly, onStartS
 
       {voicePanelOpen && (
         <VoicePanel
+          chordTools={chordTools}
           ctx={ctx!}
           items={voiceResolved}
           barVisible={!voiceBarHidden}
@@ -817,6 +827,7 @@ export function useChordComments({ chordId, content, enabled, readOnly, onStartS
 
       {voiceForm && (
         <VoiceForm
+          chordTools={chordTools}
           ctx={ctx!}
           form={voiceForm}
           lines={lines}
@@ -859,6 +870,7 @@ export function useChordComments({ chordId, content, enabled, readOnly, onStartS
 
       {titleFilterOpen && (
         <TitleFilterModal
+          chordTools={chordTools}
           titles={titleOptions}
           off={titlesOff}
           onToggle={toggleTitle}
@@ -872,6 +884,7 @@ export function useChordComments({ chordId, content, enabled, readOnly, onStartS
 
       {form && (
         <CommentForm
+          chordTools={chordTools}
           ctx={ctx!}
           form={form}
           lines={lines}
@@ -947,6 +960,7 @@ function SelectionBar({ stage, onCancel, onConfirm }: { stage: 0 | 1 | 2; onCanc
 // ---------------------------------------------------------------------------
 
 function CommentsPanel({
+  chordTools,
   ctx,
   items,
   titles,
@@ -965,6 +979,7 @@ function CommentsPanel({
   onEdit,
   onDelete
 }: {
+  chordTools: ChordTools;
   ctx: AnnotationContext;
   items: { a: ChordAnnotation; anchor: ResolvedAnchor }[];
   titles: TitleOption[];
@@ -1018,7 +1033,7 @@ function CommentsPanel({
         {!filter && titles.length > 0 && (
           <div className="pb-3">
             <p className="text-xs font-black uppercase tracking-wide text-slate-400 mb-1.5">Mostrar no texto</p>
-            <TitleFilterChips titles={titles} off={titlesOff} onToggle={onToggleTitle} onAll={onAllTitles} onNone={onNoTitles} />
+            <TitleFilterChips chordTools={chordTools} titles={titles} off={titlesOff} onToggle={onToggleTitle} onAll={onAllTitles} onNone={onNoTitles} />
           </div>
         )}
 
@@ -1041,7 +1056,7 @@ function CommentsPanel({
                   style={{ borderLeftColor: colorOf(a).main }}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <p className="font-bold text-slate-800 break-words min-w-0">{a.title}</p>
+                    <p className="font-bold text-slate-800 break-words min-w-0">{renderInlineChords(a.title || '', chordTools)}</p>
                     <ScopeChip a={a} ctx={ctx} />
                   </div>
 
@@ -1050,7 +1065,7 @@ function CommentsPanel({
                       {readSel(a.payload) || a.excerpt}
                     </p>
                   )}
-                  {a.body && <p className="mt-2 text-sm text-slate-700 whitespace-pre-wrap break-words">{a.body}</p>}
+                  {a.body && <p className="mt-2 text-sm text-slate-700 whitespace-pre-wrap break-words">{renderInlineChords(a.body, chordTools)}</p>}
 
                   {anchor.status === 'lost' && (
                     <p className="mt-2 flex items-start gap-1.5 text-xs text-amber-700 bg-amber-50 rounded-lg px-2 py-1.5">
@@ -1123,6 +1138,7 @@ function CommentsPanel({
 // ---------------------------------------------------------------------------
 
 function CommentForm({
+  chordTools,
   ctx,
   form,
   lines,
@@ -1132,6 +1148,7 @@ function CommentForm({
   onClose,
   onSaved
 }: {
+  chordTools: ChordTools;
   ctx: AnnotationContext;
   form: Exclude<FormState, null>;
   lines: string[];
@@ -1147,8 +1164,10 @@ function CommentForm({
   const editing = form.mode === 'edit' ? form.annotation : null;
   const writableMissions = ctx.missions.filter(m => m.canWrite);
 
-  const [title, setTitle] = useState(editing?.title || '');
-  const [body, setBody] = useState(editing?.body || '');
+  const [title, setTitle] = useState(() => toScreenText(editing?.title || '', chordTools));
+  const [body, setBody] = useState(() => toScreenText(editing?.body || '', chordTools));
+  const storedTitle = toStoredText(title, editing?.title || '', chordTools);
+  const storedBody = toStoredText(body, editing?.body || '', chordTools);
   const [scope, setScope] = useState<AnnotationScope>(editing?.scope || 'user');
   const [missionId, setMissionId] = useState<string>(editing?.mission_id || writableMissions[0]?.id || '');
   // null = automática (cor do título); senão id da paleta, guardado em payload.color
@@ -1174,15 +1193,15 @@ function CommentForm({
         // payload inteiro é regravado: preserva spans/sel e só mexe em `color`
         const { color: _old, ...rest } = (editing.payload || {}) as Record<string, unknown>;
         const payload = colorId ? { ...rest, color: colorId } : rest;
-        const saved = await updateAnnotation(editing.id, { title, body, scope, mission_id, payload });
+        const saved = await updateAnnotation(editing.id, { title: storedTitle, body: storedBody, scope, mission_id, payload });
         onSaved(saved, false);
       } else {
         const saved = await createAnnotation(ctx.userId, {
           chord_id: chordId,
           scope,
           mission_id,
-          title,
-          body,
+          title: storedTitle,
+          body: storedBody,
           line_start: start,
           line_end: end,
           excerpt,
@@ -1235,6 +1254,7 @@ function CommentForm({
           placeholder="Detalhes para quem for tocar ou cantar"
           className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-brand-orange resize-none"
         />
+        <p className="mt-1 text-xs text-slate-400">Acordes entre colchetes, como [G] ou [D/F#], mudam junto com o tom.</p>
 
         <label className="block mt-4 text-xs font-black uppercase tracking-wide text-slate-400">Cor</label>
         <div className="mt-1 flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Cor do comentário">
@@ -1247,7 +1267,7 @@ function CommentForm({
               colorId === null ? 'border-slate-800 text-slate-800' : 'border-slate-200 text-slate-500'
             }`}
           >
-            <span className="w-3.5 h-3.5 rounded-full" style={{ background: autoColorFor(title).main }} />
+            <span className="w-3.5 h-3.5 rounded-full" style={{ background: autoColorFor(storedTitle).main }} />
             Automática
           </button>
           {COMMENT_COLORS.map(c => (

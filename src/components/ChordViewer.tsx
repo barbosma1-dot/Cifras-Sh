@@ -1,4 +1,6 @@
-import { useState, useEffect, useRef, type ReactNode } from 'react';
+import { useState, useEffect, useRef, type ReactNode,
+  useMemo
+} from 'react';
 import { useBackButton } from '../hooks/useBackButton';
 import { fetchSpotifyCover, getCachedSpotifyCover, type SpotifyCover } from '../lib/spotifyCover';
 import {
@@ -1026,8 +1028,19 @@ export default function ChordViewer({
     return 4;
   });
 
+  // Acordes entre [colchetes] nos comentários seguem o mesmo tom da cifra.
+  const chordTools = useMemo(
+    () => ({
+      shift: semitones % 12,
+      show: (c: string) => transposeChord(c, semitones, useFlats, notationSystem),
+      toOriginal: (c: string) => transposeChord(c, -semitones, useFlats, 'english')
+    }),
+    [semitones, useFlats, notationSystem]
+  );
+
   // Camada de comentários (T5a). Desligada em link compartilhado / sem login.
   const comments = useChordComments({
+    chordTools,
     chordId: chord.id,
     content: chord.content || '',
     enabled: !!chord.id && !!chord.content,
