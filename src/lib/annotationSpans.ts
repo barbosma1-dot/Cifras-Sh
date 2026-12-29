@@ -38,7 +38,7 @@ export interface VoiceSpanOnLine extends SpanOnLine {
 }
 
 export interface CommentSpanOnLine extends SpanOnLine {
-  scope: 'user' | 'mission';
+  scope: 'user' | 'mission' | 'public';
   /** Cor (hex) do sublinhado ondulado: vem da cor do comentário (título ou escolha manual). */
   color: string;
 }

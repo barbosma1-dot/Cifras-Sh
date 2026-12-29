@@ -216,12 +216,14 @@ export function VoicePanel({
   return (
     <Modal open onClose={onClose} title="Divisão de voz">
         <div className="pb-3">
+          {ctx.canCreate && (
           <button
             onClick={onNew}
             className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-brand-orange text-white font-bold text-sm active:opacity-80"
           >
             <Plus className="w-4 h-4" /> Nova divisão
           </button>
+          )}
           <button
             onClick={onToggleBar}
             aria-pressed={barVisible}
@@ -408,7 +410,7 @@ export function VoiceForm({
     setSaving(true);
     setError('');
     try {
-      const mission_id = scope === 'mission' ? missionId : null;
+      const mission_id = scope === 'user' ? null : missionId;
       const base = buildVoicePayload(voice, diffOn ? text : '', mainLyric);
       const prev = (editing?.payload || {}) as Record<string, unknown>;
       const marks: Record<string, unknown> =

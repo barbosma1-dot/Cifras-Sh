@@ -10,7 +10,8 @@ import { withTimeout } from './withTimeout';
  */
 
 export type AnnotationKind = 'comment' | 'voice';
-export type AnnotationScope = 'user' | 'mission';
+/** 'public' = todos. No banco é scope 'mission' + is_public (a missão continua mandando em quem edita). */
+export type AnnotationScope = 'user' | 'mission' | 'public';
 
 export interface ChordAnnotation {
   id: string;
@@ -40,6 +41,8 @@ export interface AnnotationContext {
   userId: string;
   isAdmin: boolean;
   missions: AnnotationMission[];
+  /** false para visitante ou link compartilhado: só leitura. */
+  canCreate: boolean;
 }
 
 const WRITE_ROLES = ['coordinator', 'editor', 'admin'];
@@ -50,11 +53,13 @@ const FETCH_TIMEOUT_MS = 12000;
 // Contexto do usuário (quem sou eu, de quais missões participo)
 // ---------------------------------------------------------------------------
 
-export async function loadAnnotationContext(): Promise<AnnotationContext | null> {
+export async function loadAnnotationContext(readOnly = false): Promise<AnnotationContext> {
   const {
-    data: { user }
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+    data: { session }
+  } = await supabase.auth.getSession();
+  const user = session?.user;
+  // Visitante / link compartilhado: enxerga o que o banco liberar, sem criar nem editar.
+  if (!user || readOnly) return { userId: user?.id ?? '', isAdmin: false, missions: [], canCreate: false };
 
   const [membersRes, profileRes] = await Promise.all([
     supabase.from('mission_members').select('role, missions(id, name, coordinator_id)').eq('user_id', user.id),
@@ -74,15 +79,28 @@ export async function loadAnnotationContext(): Promise<AnnotationContext | null>
     });
   }
 
-  return { userId: user.id, isAdmin, missions };
+  return { userId: user.id, isAdmin, missions, canCreate: true };
 }
 
 /** Pode editar/apagar esta anotação? (a RLS do banco é quem decide de verdade) */
 export function canManageAnnotation(a: ChordAnnotation, ctx: AnnotationContext | null): boolean {
-  if (!ctx) return false;
+  if (!ctx || !ctx.canCreate) return false;
   if (a.scope === 'user') return a.owner_id === ctx.userId;
   return ctx.missions.some(m => m.id === a.mission_id && m.canWrite) || ctx.isAdmin;
 }
+
+type AnnotationRow = Omit<ChordAnnotation, 'scope'> & { scope: 'user' | 'mission'; is_public?: boolean };
+
+const fromRow = ({ is_public, ...row }: AnnotationRow): ChordAnnotation => ({
+  ...row,
+  scope: is_public ? 'public' : row.scope
+});
+
+const scopeColumns = (scope: AnnotationScope, missionId: string | null) => ({
+  scope: scope === 'user' ? 'user' : 'mission',
+  is_public: scope === 'public',
+  mission_id: scope === 'user' ? null : missionId
+});
 
 // ---------------------------------------------------------------------------
 // CRUD (com cache local para leitura offline)
@@ -138,7 +156,7 @@ export async function fetchAnnotations(
       FETCH_TIMEOUT_MS
     );
     if (error) throw error;
-    const list = (data as ChordAnnotation[]) || [];
+    const list = ((data as AnnotationRow[]) || []).map(fromRow);
     writeCache(userId, chordId, list, kind);
     return { list, fromCache: false };
   } catch {
@@ -169,9 +187,8 @@ export async function createAnnotation(userId: string, input: AnnotationInput): 
       .insert({
         chord_id: input.chord_id,
         kind: input.kind ?? 'comment',
-        scope: input.scope,
+        ...scopeColumns(input.scope, input.mission_id),
         owner_id: userId,
-        mission_id: input.scope === 'mission' ? input.mission_id : null,
         title: input.title.trim() || null,
         body: input.body.trim() || null,
         payload: input.payload ?? {},
@@ -184,7 +201,7 @@ export async function createAnnotation(userId: string, input: AnnotationInput): 
     FETCH_TIMEOUT_MS
   );
   if (error) throw error;
-  return data as ChordAnnotation;
+  return fromRow(data as AnnotationRow);
 }
 
 export async function updateAnnotation(
@@ -196,15 +213,14 @@ export async function updateAnnotation(
   if (patch.payload !== undefined) row.payload = patch.payload;
   if (patch.body !== undefined) row.body = patch.body.trim() || null;
   if (patch.scope !== undefined) {
-    row.scope = patch.scope;
-    row.mission_id = patch.scope === 'mission' ? patch.mission_id : null;
+    Object.assign(row, scopeColumns(patch.scope, patch.mission_id ?? null));
   }
   const { data, error } = await withTimeout(
     supabase.from('chord_annotations').update(row).eq('id', id).select('*').single(),
     FETCH_TIMEOUT_MS
   );
   if (error) throw error;
-  return data as ChordAnnotation;
+  return fromRow(data as AnnotationRow);
 }
 
 export async function deleteAnnotation(id: string): Promise<void> {

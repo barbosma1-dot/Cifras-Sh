@@ -1,4 +1,4 @@
-import { Users, User } from 'lucide-react';
+import { Users, User, Globe } from 'lucide-react';
 import type { AnnotationContext, AnnotationScope, ChordAnnotation } from '../lib/chordAnnotations';
 
 /** Etiqueta "Só eu" / nome da missão, usada nos cartões de comentário e de voz. */
@@ -7,6 +7,13 @@ export function ScopeChip({ a, ctx }: { a: ChordAnnotation; ctx: AnnotationConte
     return (
       <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wide bg-amber-100 text-amber-800 rounded-full px-2 py-0.5">
         <User className="w-3 h-3" /> Só eu
+      </span>
+    );
+  }
+  if (a.scope === 'public') {
+    return (
+      <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wide bg-emerald-100 text-emerald-800 rounded-full px-2 py-0.5">
+        <Globe className="w-3 h-3" /> Todos
       </span>
     );
   }
@@ -37,7 +44,7 @@ export function ScopePicker({
   return (
     <>
       <label className="block mt-4 text-xs font-black uppercase tracking-wide text-slate-400">Quem vê</label>
-      <div className="mt-1 grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl" role="tablist">
+      <div className="mt-1 grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-xl" role="tablist">
         <button
           role="tab"
           aria-selected={scope === 'user'}
@@ -57,16 +64,34 @@ export function ScopePicker({
         >
           Missão
         </button>
+        <button
+          role="tab"
+          aria-selected={scope === 'public'}
+          onClick={() => writableMissions.length > 0 && onScope('public')}
+          disabled={writableMissions.length === 0}
+          className={`py-2 rounded-lg text-sm font-bold disabled:opacity-40 ${
+            scope === 'public' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'
+          }`}
+        >
+          Todos
+        </button>
       </div>
 
       {writableMissions.length === 0 && (
-        <p className="mt-2 text-xs text-slate-400">Itens da missão só podem ser criados por coordenador ou editor.</p>
+        <p className="mt-2 text-xs text-slate-400">Itens da missão ou para todos só podem ser criados por coordenador ou editor.</p>
       )}
 
-      {scope === 'mission' &&
+      {scope === 'public' && (
+        <p className="mt-2 text-xs text-slate-500">
+          Visível para qualquer pessoa que abrir o app.
+          {writableMissions.length > 1 && ' Escolha abaixo a missão responsável por editar.'}
+        </p>
+      )}
+
+      {scope !== 'user' &&
         writableMissions.length > 0 &&
         (writableMissions.length === 1 ? (
-          <p className="mt-2 text-xs text-slate-500">
+          scope === 'mission' && <p className="mt-2 text-xs text-slate-500">
             Visível para todos de <span className="font-bold">{writableMissions[0].name}</span>.
           </p>
         ) : (

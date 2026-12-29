@@ -69,7 +69,7 @@ export interface NoteView {
   id: string;
   title: string;
   body: string;
-  scope: 'user' | 'mission';
+  scope: AnnotationScope;
   /** true = o texto está recolhido (só o botão pequeno aparece). */
   collapsed: boolean;
   /** Cor do cartão (id da paleta): manual (payload.color) ou a do título. */
@@ -128,8 +128,8 @@ function NoteCard({ n, d, dim }: { n: NoteView; d: LineDecor; dim: boolean }) {
               className="inline-flex items-center gap-0.5 rounded-full border px-1.5 py-px text-[0.72em] font-bold uppercase tracking-wide bg-white/70"
               style={{ borderColor: pal.main, color: pal.ink }}
             >
-              {n.scope === 'mission' ? <Users className="w-3 h-3" /> : <User className="w-3 h-3" />}
-              {n.scope === 'mission' ? 'Missão' : 'Só eu'}
+              {n.scope === 'user' ? <User className="w-3 h-3" /> : <Users className="w-3 h-3" />}
+              {n.scope === 'user' ? 'Só eu' : n.scope === 'public' ? 'Todos' : 'Missão'}
             </span>
           </div>
           {n.body && <p className="whitespace-pre-wrap break-words">{n.body}</p>}
@@ -183,8 +183,9 @@ export function wrapLine(el: ReactElement, idx: number, d: LineDecor): ReactElem
 interface UseChordCommentsOptions {
   chordId: string;
   content: string;
-  /** false em link compartilhado (somente leitura / sem login). */
   enabled: boolean;
+  /** Link compartilhado: mostra as anotações, sem criar nem editar. */
+  readOnly?: boolean;
   /** Chamado ao entrar no modo de seleção (ex.: pausar a auto rolagem). */
   onStartSelect?: () => void;
   notify: (message: string, type: 'success' | 'error') => void;
@@ -366,7 +367,7 @@ function TitleFilterModal(props: {
   );
 }
 
-export function useChordComments({ chordId, content, enabled, onStartSelect, notify }: UseChordCommentsOptions) {
+export function useChordComments({ chordId, content, enabled, readOnly, onStartSelect, notify }: UseChordCommentsOptions) {
   const [ctx, setCtx] = useState<AnnotationContext | null>(null);
   const [list, setList] = useState<ChordAnnotation[]>([]);
   const [fromCache, setFromCache] = useState(false);
@@ -443,8 +444,8 @@ export function useChordComments({ chordId, content, enabled, onStartSelect, not
     setLoading(true);
     (async () => {
       try {
-        const c = await loadAnnotationContext();
-        if (cancelled || !c) return;
+        const c = await loadAnnotationContext(readOnly);
+        if (cancelled) return;
         setCtx(c);
         setList(getCachedAnnotations(c.userId, chordId));
         setVoiceList(getCachedAnnotations(c.userId, chordId, 'voice'));
@@ -466,7 +467,7 @@ export function useChordComments({ chordId, content, enabled, onStartSelect, not
     return () => {
       cancelled = true;
     };
-  }, [enabled, chordId]);
+  }, [enabled, readOnly, chordId]);
 
   // Onde cada anotação está AGORA (as linhas podem ter mudado se a cifra foi editada).
   const resolved = useMemo(
@@ -991,12 +992,14 @@ function CommentsPanel({
   return (
     <Modal open onClose={onClose} title="Comentários">
         <div className="pb-3">
+          {ctx.canCreate && (
           <button
             onClick={onNew}
             className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-brand-orange text-white font-bold text-sm active:opacity-80"
           >
             <Plus className="w-4 h-4" /> Novo comentário
           </button>
+          )}
           {fromCache && (
             <p className="mt-2 text-xs text-amber-700 bg-amber-50 rounded-xl px-3 py-2">
               Sem conexão: mostrando a última cópia salva. Para criar ou editar é preciso estar online.
@@ -1166,7 +1169,7 @@ function CommentForm({
     setSaving(true);
     setError('');
     try {
-      const mission_id = scope === 'mission' ? missionId : null;
+      const mission_id = scope === 'user' ? null : missionId;
       if (editing) {
         // payload inteiro é regravado: preserva spans/sel e só mexe em `color`
         const { color: _old, ...rest } = (editing.payload || {}) as Record<string, unknown>;

@@ -1030,7 +1030,8 @@ export default function ChordViewer({
   const comments = useChordComments({
     chordId: chord.id,
     content: chord.content || '',
-    enabled: !readOnly && !!chord.id && !!chord.content,
+    enabled: !!chord.id && !!chord.content,
+    readOnly,
     onStartSelect: () => setAutoScrollOn(false),
     notify: (message, type) => setNotification({ message, type })
   });
