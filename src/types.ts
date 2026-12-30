@@ -79,6 +79,8 @@ export interface Repertoire {
   cover_url?: string | null;
   // Foco vertical da imagem (0 = topo, 100 = base). Padrão 50.
   cover_position?: number | null;
+  // 1–4 = repertório fixo de Laudes (semana do saltério), sem data.
+  psalter_week?: number | null;
 }
 
 export interface UserNotification {

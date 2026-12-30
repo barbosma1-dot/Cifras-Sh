@@ -103,3 +103,14 @@
 .section-italic .chord-line button {
   font-style: normal;
 }
+
+/* Refrão no tema escuro: a classe clara "bg-orange-50/50" não é reescrita pelo
+   kit e virava um bege que apagava o branco e o laranja. Aqui o fundo fica
+   escuro (levemente alaranjado), letra branca e acordes em amarelo-âmbar. */
+:root[data-theme="dark"] .section-chorus {
+  background-color: #1f140c;
+  border-color: #ff7a2f;
+  color: #ffffff;
+}
+:root[data-theme="dark"] .section-chorus .chord-line,
+:root[data-theme="dark"] .section-chorus [class~="text-brand-orange"] { color: #ffc14d; }
