@@ -5,10 +5,11 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus';
 interface LaudesViewerProps {
   title: string;
   url: string;
+  date?: string; // AAAA-MM-DD; vazio = hoje
   onClose: () => void;
 }
 
-const CACHE_KEY = 'laudes-paulus-salvo';
+const CACHE_PREFIX = 'laudes-oratio:';
 const FONT_KEY = 'laudes-paulus-fonte';
 const FETCH_TIMEOUT_MS = 15000;
 
@@ -18,7 +19,6 @@ interface SavedLaudes {
   text: string;
   source: string;
   fetchedAt: string;
-  savedOn: string; // AAAA-MM-DD do dia em que foi salvo (no aparelho)
 }
 
 function todayKey(): string {
@@ -26,32 +26,31 @@ function todayKey(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function loadSaved(): SavedLaudes | null {
+function loadSaved(date: string): SavedLaudes | null {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
+    const raw = localStorage.getItem(CACHE_PREFIX + date);
     return raw ? (JSON.parse(raw) as SavedLaudes) : null;
   } catch {
     return null;
   }
 }
 
-async function fetchLaudes(): Promise<SavedLaudes> {
+async function fetchLaudes(date: string): Promise<SavedLaudes> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const res = await fetch('/api/laudes', { signal: controller.signal });
+    const res = await fetch(`/api/laudes?date=${date}`, { signal: controller.signal });
     let data: any = null;
     try { data = await res.json(); } catch { /* resposta sem JSON */ }
     if (!res.ok || !data?.text) throw new Error(data?.error || `Erro ${res.status}`);
     const record: SavedLaudes = {
-      title: data.title || 'Laudes',
+      title: 'Laudes',
       dayLabel: data.dayLabel || null,
       text: data.text,
       source: data.source,
       fetchedAt: data.fetchedAt,
-      savedOn: todayKey(),
     };
-    try { localStorage.setItem(CACHE_KEY, JSON.stringify(record)); } catch { /* armazenamento cheio */ }
+    try { localStorage.setItem(CACHE_PREFIX + date, JSON.stringify(record)); } catch { /* armazenamento cheio */ }
     return record;
   } catch (err: any) {
     if (err?.name === 'AbortError') throw new Error('Demorou demais para responder. Tente de novo.');
@@ -62,12 +61,14 @@ async function fetchLaudes(): Promise<SavedLaudes> {
 }
 
 /**
- * Laudes da Paulus como TEXTO (buscado no servidor — functions/api/laudes.ts),
+ * Laudes do dia como TEXTO (buscado no servidor — functions/api/laudes.ts),
  * em vez de iframe. No celular o iframe falhava e a tela ficava parada; aqui
  * há tempo limite, mensagem de erro com "Tentar de novo", cópia salva para uso
  * offline e botão para abrir o site original no navegador.
  */
-export default function LaudesViewer({ title, url, onClose }: LaudesViewerProps) {
+export default function LaudesViewer({ title, url, date, onClose }: LaudesViewerProps) {
+  const dateKey = date || todayKey();
+  const dateLabel = dateKey.split('-').reverse().join('/');
   const isOnline = useOnlineStatus();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -86,21 +87,15 @@ export default function LaudesViewer({ title, url, onClose }: LaudesViewerProps)
   useEffect(() => {
     alive.current = true;
     (async () => {
-      const cached = loadSaved();
-      if (cached) setSaved(cached);
-
-      // Já tem a cópia de hoje: mostra na hora, sem rede.
-      if (cached && cached.savedOn === todayKey()) {
-        setLoading(false);
-        return;
-      }
+      const cached = loadSaved(dateKey);
+      if (cached) { setSaved(cached); setLoading(false); return; }
       if (!isOnline) {
-        if (!cached) setError('Sem internet e nenhuma cópia salva das Laudes ainda. Conecte-se uma vez para salvar.');
+        setError(`Sem internet e sem cópia salva das Laudes de ${dateLabel}.`);
         setLoading(false);
         return;
       }
       try {
-        const record = await fetchLaudes();
+        const record = await fetchLaudes(dateKey);
         if (alive.current) setSaved(record);
       } catch (err: any) {
         if (alive.current) setError(err?.message || 'Não foi possível buscar as Laudes agora.');
@@ -117,7 +112,7 @@ export default function LaudesViewer({ title, url, onClose }: LaudesViewerProps)
     setRefreshing(true);
     setError(null);
     try {
-      const record = await fetchLaudes();
+      const record = await fetchLaudes(dateKey);
       if (alive.current) setSaved(record);
     } catch (err: any) {
       if (alive.current) setError(err?.message || 'Não foi possível atualizar agora.');
@@ -134,7 +129,6 @@ export default function LaudesViewer({ title, url, onClose }: LaudesViewerProps)
     });
   };
 
-  const isOld = !!saved && saved.savedOn !== todayKey();
   const blocks = saved ? saved.text.split(/\n{2,}/) : [];
 
   return (
@@ -143,7 +137,7 @@ export default function LaudesViewer({ title, url, onClose }: LaudesViewerProps)
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 shrink-0 gap-2">
           <div className="min-w-0">
             <h3 className="font-black text-slate-800 text-sm truncate">{title || 'Laudes (Ofício)'}</h3>
-            {saved?.dayLabel && <p className="text-[10px] font-bold text-slate-400 truncate">{saved.dayLabel}</p>}
+            <p className="text-[10px] font-bold text-slate-400 truncate">{dateLabel}{saved?.dayLabel ? ` · ${saved.dayLabel}` : ''}</p>
             {!isOnline && (
               <p className="flex items-center gap-1 text-[10px] font-bold text-amber-600 mt-0.5">
                 <WifiOff className="w-3 h-3 shrink-0" />
@@ -166,7 +160,7 @@ export default function LaudesViewer({ title, url, onClose }: LaudesViewerProps)
             >
               <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
             </button>
-            <a href={url} target="_blank" rel="noreferrer" title="Abrir no site da Paulus" className="p-2 text-slate-400 hover:text-brand-blue rounded-lg hover:bg-slate-50">
+            <a href={saved?.source || url} target="_blank" rel="noreferrer" title="Abrir no site" className="p-2 text-slate-400 hover:text-brand-blue rounded-lg hover:bg-slate-50">
               <ExternalLink className="w-4 h-4" />
             </a>
             <button onClick={onClose} title="Fechar" className="p-2 text-slate-400 hover:text-red-500 rounded-lg hover:bg-slate-50">
@@ -176,15 +170,6 @@ export default function LaudesViewer({ title, url, onClose }: LaudesViewerProps)
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-5">
-          {isOld && !loading && (
-            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 mb-4 flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-              <p className="text-amber-800 text-xs font-medium">
-                Esta é a cópia salva em {new Date(saved!.savedOn + 'T12:00:00').toLocaleDateString('pt-BR')}. Toque em atualizar (com internet) para ver a de hoje.
-              </p>
-            </div>
-          )}
-
           {loading ? (
             <div className="flex flex-col items-center gap-3 pt-16 text-slate-400">
               <Loader2 className="w-6 h-6 animate-spin" />
@@ -202,7 +187,7 @@ export default function LaudesViewer({ title, url, onClose }: LaudesViewerProps)
                     {refreshing ? 'Tentando...' : 'Tentar de novo'}
                   </button>
                 )}
-                <a href={url} target="_blank" rel="noreferrer" className="text-xs font-black uppercase tracking-wide bg-white border border-red-200 text-red-600 px-3 py-2 rounded-lg">
+                <a href={saved?.source || url} target="_blank" rel="noreferrer" className="text-xs font-black uppercase tracking-wide bg-white border border-red-200 text-red-600 px-3 py-2 rounded-lg">
                   Abrir no site
                 </a>
               </div>
@@ -216,9 +201,9 @@ export default function LaudesViewer({ title, url, onClose }: LaudesViewerProps)
               )}
               <div className="text-slate-700 leading-relaxed space-y-3" style={{ fontSize }}>
                 {blocks.map((b, i) => {
-                  const isHeading = b.length <= 60 && b === b.toUpperCase() && /[A-ZÁÉÍÓÚÂÊÔÃÕÇ]/.test(b);
+                  const isHeading = b.startsWith('## ');
                   return isHeading ? (
-                    <h4 key={i} className="font-black text-slate-800 pt-3" style={{ fontSize: fontSize + 1 }}>{b}</h4>
+                    <h4 key={i} className="font-black text-slate-800 pt-3" style={{ fontSize: fontSize + 1 }}>{b.slice(3)}</h4>
                   ) : (
                     <p key={i} className="whitespace-pre-wrap">{b}</p>
                   );
@@ -226,7 +211,7 @@ export default function LaudesViewer({ title, url, onClose }: LaudesViewerProps)
               </div>
               <p className="flex items-center gap-1 text-[10px] text-slate-300 mt-8 pt-4 border-t border-slate-50">
                 <CheckCircle2 className="w-3 h-3" />
-                Fonte: Paulus — salvo no aparelho em {new Date(saved.fetchedAt).toLocaleString('pt-BR')}
+                Fonte: Oratio — salvo no aparelho em {new Date(saved.fetchedAt).toLocaleString('pt-BR')}
               </p>
             </>
           ) : null}

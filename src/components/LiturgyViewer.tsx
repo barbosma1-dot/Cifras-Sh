@@ -6,6 +6,7 @@ import LaudesViewer from './LaudesViewer';
 interface LiturgyViewerProps {
   title: string;
   url: string;
+  date?: string;
   onClose: () => void;
 }
 
@@ -201,8 +202,8 @@ function LiturgyIframeViewer({ title, url, onClose }: LiturgyViewerProps) {
  * servidor. Os demais recursos litúrgicos continuam no iframe de antes.
  */
 export default function LiturgyViewer(props: LiturgyViewerProps) {
-  if (/paulus\.com\.br/i.test(props.url)) {
-    return <LaudesViewer title={props.title} url={props.url} onClose={props.onClose} />;
+  if (/oratioapp\.com\.br/i.test(props.url)) {
+    return <LaudesViewer title={props.title} url={props.url} date={props.date} onClose={props.onClose} />;
   }
   return <LiturgyIframeViewer {...props} />;
 }

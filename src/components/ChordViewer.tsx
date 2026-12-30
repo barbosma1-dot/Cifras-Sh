@@ -1,6 +1,4 @@
-import { useState, useEffect, useRef, type ReactNode,
-  useMemo
-} from 'react';
+import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { useBackButton } from '../hooks/useBackButton';
 import { fetchSpotifyCover, getCachedSpotifyCover, type SpotifyCover } from '../lib/spotifyCover';
 import {
@@ -743,7 +741,7 @@ function processContent(
         // negrito e com barra lateral fina e discreta (azul / cinza).
         const cls =
           kind === 'chorus'
-            ? 'font-bold border-l-4 border-brand-orange bg-orange-50/50 rounded-r-2xl pl-3 pr-3 py-3 my-3'
+            ? 'section-chorus font-bold border-l-4 border-brand-orange bg-orange-50/50 rounded-r-2xl pl-3 pr-3 py-3 my-3'
             : kind === 'prechorus'
               ? 'section-italic italic border-l-2 border-brand-blue/50 pl-3 pr-3 py-1 my-3'
               : 'section-italic italic border-l-2 border-slate-400 pl-3 pr-3 py-1 my-3';
@@ -1028,23 +1026,11 @@ export default function ChordViewer({
     return 4;
   });
 
-  // Acordes entre [colchetes] nos comentários seguem o mesmo tom da cifra.
-  const chordTools = useMemo(
-    () => ({
-      shift: semitones % 12,
-      show: (c: string) => transposeChord(c, semitones, useFlats, notationSystem),
-      toOriginal: (c: string) => transposeChord(c, -semitones, useFlats, 'english')
-    }),
-    [semitones, useFlats, notationSystem]
-  );
-
   // Camada de comentários (T5a). Desligada em link compartilhado / sem login.
   const comments = useChordComments({
-    chordTools,
     chordId: chord.id,
     content: chord.content || '',
-    enabled: !!chord.id && !!chord.content,
-    readOnly,
+    enabled: !readOnly && !!chord.id && !!chord.content,
     onStartSelect: () => setAutoScrollOn(false),
     notify: (message, type) => setNotification({ message, type })
   });

@@ -102,6 +102,7 @@ export default function RepertoireList({ profile, initialMissionId, initialReper
   // Form state
   const [newName, setNewName] = useState('');
   const [newType, setNewType] = useState('Missa');
+  const [newWeek, setNewWeek] = useState(0); // 0 = com data; 1–4 = fixo (só Laudes)
   const [newDate, setNewDate] = useState(format(new Date(), "yyyy-MM-dd'T'HH:mm"));
   const [newMissionId, setNewMissionId] = useState('');
   const [newColor, setNewColor] = useState('white');
@@ -248,6 +249,7 @@ export default function RepertoireList({ profile, initialMissionId, initialReper
           name: newName,
           type: newType,
           date: newDate,
+          ...(newType === 'Laudes' && newWeek ? { psalter_week: newWeek } : {}),
           mission_id: missions.length > 0 ? newMissionId : null,
           color: newColor,
           responsible_id: profile?.id || (profile as any)?.uid
@@ -258,6 +260,7 @@ export default function RepertoireList({ profile, initialMissionId, initialReper
       setNotification({ message: 'Repertório criado com sucesso!', type: 'success' });
       setIsModalOpen(false);
       setNewName('');
+      setNewWeek(0);
       fetchData();
     } catch (err: any) {
       console.error(err);
@@ -386,6 +389,7 @@ export default function RepertoireList({ profile, initialMissionId, initialReper
                       <option value="Outro">Outro</option>
                    </select>
                 </div>
+                {!(newType === 'Laudes' && newWeek) && (
                 <div>
                   <label className="block text-xs font-bold text-slate-400 uppercase mb-2">Data e Hora</label>
                   <input 
@@ -395,6 +399,20 @@ export default function RepertoireList({ profile, initialMissionId, initialReper
                     onChange={(e) => setNewDate(e.target.value)}
                   />
                 </div>
+                )}
+                {newType === 'Laudes' && (
+                <div className="col-span-2">
+                  <label className="block text-xs font-bold text-slate-400 uppercase mb-2">Repertório fixo</label>
+                  <select
+                    className="w-full p-4 bg-slate-50 border border-slate-100 rounded-xl"
+                    value={newWeek}
+                    onChange={(e) => setNewWeek(Number(e.target.value))}
+                  >
+                    <option value={0}>Não (tem data)</option>
+                    {[1, 2, 3, 4].map(w => <option key={w} value={w}>Fixo · {w}ª semana</option>)}
+                  </select>
+                </div>
+                )}
               </div>
 
                 <div>
@@ -436,7 +454,7 @@ export default function RepertoireList({ profile, initialMissionId, initialReper
              <div className="flex justify-center p-20"><Loader2 className="animate-spin text-brand-blue" /></div>
           ) : viewMode === 'list' ? (
             <div className="space-y-4">
-              {repertoires.map(item => {
+              {[...repertoires].sort((a, b) => (a.psalter_week || 9) - (b.psalter_week || 9)).map(item => {
                 const bgColor = COLORS.find(c => c.value === item.color)?.class || 'bg-brand-blue';
                 const isLight = item.color === 'white';
                 
@@ -445,13 +463,20 @@ export default function RepertoireList({ profile, initialMissionId, initialReper
                     <div className="flex items-center gap-3 min-w-0 flex-1">
                       <div className={`w-11 h-11 shrink-0 rounded-xl flex flex-col items-center justify-center border shadow-sm
                         ${bgColor} ${isLight ? 'text-slate-500' : 'text-white'}`}>
+                        {item.psalter_week ? (
+                          <>
+                            <span className={`text-[9px] font-black uppercase leading-none ${isLight ? 'text-brand-blue' : 'text-white/90'}`}>SEM</span>
+                            <span className="text-sm font-black leading-tight">{item.psalter_week}ª</span>
+                          </>
+                        ) : (<>
                         <span className={`text-[9px] font-black uppercase leading-none ${isLight ? 'text-brand-blue' : 'text-white/90'}`}>{format(new Date(item.date), 'MMM', { locale: ptBR })}</span>
                         <span className="text-sm font-black leading-tight">{format(new Date(item.date), 'dd')}</span>
+                        </>)}
                       </div>
                       <div className="min-w-0 flex-1">
                         <h3 className="font-bold text-[15px] text-slate-800 leading-snug break-words">{item.name}</h3>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-500 mt-1">
-                          <span className="flex items-center gap-1"><Clock className="w-2.5 h-2.5" /> {format(new Date(item.date), 'HH:mm')}</span>
+                          <span className="flex items-center gap-1"><Clock className="w-2.5 h-2.5" /> {item.psalter_week ? 'Fixo' : format(new Date(item.date), 'HH:mm')}</span>
                           <span className="flex items-center gap-1 font-bold uppercase tracking-wider text-[10px]"><Filter className="w-2.5 h-2.5" /> {item.type}</span>
                           <span className="flex items-center gap-1"><Share2 className="w-2.5 h-2.5" /> {(item.chord_ids || []).length}</span>
                           {offlineIds.has(item.id) && (
@@ -498,7 +523,7 @@ export default function RepertoireList({ profile, initialMissionId, initialReper
                    tileContent={({ date: cellDate, view }) => {
                      if (view === 'month') {
                        const dayReps = repertoires.filter(r => 
-                         new Date(r.date).toDateString() === cellDate.toDateString()
+                         !r.psalter_week && new Date(r.date).toDateString() === cellDate.toDateString()
                        );
                        if (dayReps.length > 0) {
                          return (
@@ -526,7 +551,7 @@ export default function RepertoireList({ profile, initialMissionId, initialReper
                    
                    <div className="space-y-3">
                      {repertoires
-                       .filter(r => new Date(r.date).toDateString() === date.toDateString())
+                       .filter(r => !r.psalter_week && new Date(r.date).toDateString() === date.toDateString())
                        .map(item => {
                          const colorClass = COLORS.find(c => c.value === item.color)?.class || 'bg-brand-blue';
                          return (
@@ -547,7 +572,7 @@ export default function RepertoireList({ profile, initialMissionId, initialReper
                          );
                        })}
                      
-                     {repertoires.filter(r => new Date(r.date).toDateString() === date.toDateString()).length === 0 && (
+                     {repertoires.filter(r => !r.psalter_week && new Date(r.date).toDateString() === date.toDateString()).length === 0 && (
                        <div className="text-center py-10">
                          <MapPin className="w-8 h-8 text-slate-100 mx-auto mb-3" />
                          <p className="text-xs text-slate-400 italic">Nenhum evento neste dia</p>

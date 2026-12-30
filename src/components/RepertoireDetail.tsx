@@ -327,6 +327,7 @@ export default function RepertoireDetail({ repertoire, profile, onBack }: Repert
     name: repertoire.name,
     type: repertoire.type,
     date: repertoire.date,
+    psalterWeek: repertoire.psalter_week || 0,
     color: repertoire.color || 'white',
     youtubePlaylistUrl: repertoire.youtube_playlist_url || '',
     spotifyPlaylistUrl: repertoire.spotify_playlist_url || ''
@@ -466,6 +467,10 @@ export default function RepertoireDetail({ repertoire, profile, onBack }: Repert
         name: editForm.name,
         type: editForm.type,
         date: editForm.date,
+        // só envia a coluna quando há o que mudar
+        ...(editForm.type === 'Laudes' || repertoire.psalter_week
+          ? { psalter_week: editForm.type === 'Laudes' ? editForm.psalterWeek || null : null }
+          : {}),
         color: editForm.color,
         youtube_playlist_url: editForm.youtubePlaylistUrl.trim() || null,
         spotify_playlist_url: editForm.spotifyPlaylistUrl.trim() || null
@@ -828,7 +833,9 @@ export default function RepertoireDetail({ repertoire, profile, onBack }: Repert
     });
 
   const repDate = new Date(repertoire.date);
-  const dateLabel = isNaN(repDate.getTime())
+  const dateLabel = repertoire.psalter_week
+    ? `Fixo · ${repertoire.psalter_week}ª semana`
+    : isNaN(repDate.getTime())
     ? ''
     : format(repDate, "dd 'de' MMMM 'às' HH:mm", { locale: ptBR });
 
@@ -1018,6 +1025,7 @@ export default function RepertoireDetail({ repertoire, profile, onBack }: Repert
                       <option value="Outros">Outros</option>
                     </select>
                   </div>
+                  {!(editForm.type === 'Laudes' && editForm.psalterWeek) && (
                   <div>
                     <label className="block text-xs font-bold text-slate-400 uppercase mb-2">Data e Hora</label>
                     <input 
@@ -1027,7 +1035,21 @@ export default function RepertoireDetail({ repertoire, profile, onBack }: Repert
                       className="w-full p-4 bg-slate-50 border border-slate-100 rounded-xl"
                     />
                   </div>
+                  )}
                 </div>
+                {editForm.type === 'Laudes' && (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-400 uppercase mb-2">Repertório fixo</label>
+                    <select
+                      value={editForm.psalterWeek}
+                      onChange={(e) => setEditForm(prev => ({ ...prev, psalterWeek: Number(e.target.value) }))}
+                      className="w-full p-4 bg-slate-50 border border-slate-100 rounded-xl"
+                    >
+                      <option value={0}>Não (tem data)</option>
+                      {[1, 2, 3, 4].map(w => <option key={w} value={w}>Fixo · {w}ª semana</option>)}
+                    </select>
+                  </div>
+                )}
                 <div>
                   <label className="block text-xs font-bold text-slate-400 uppercase mb-2">Cor Litúrgica</label>
                   <div className="flex gap-2">
@@ -1507,7 +1529,7 @@ export default function RepertoireDetail({ repertoire, profile, onBack }: Repert
 
                     {repertoire.type === 'Laudes' && (
                       <button
-                        onClick={() => setOpenLiturgyResource({ title: 'Laudes (Ofício)', url: 'https://www.paulus.com.br/portal/liturgia-diaria-das-horas/' })}
+                        onClick={() => setOpenLiturgyResource({ title: 'Laudes (Ofício)', url: 'https://oratioapp.com.br/liturgia-das-horas/' })}
                         className="w-full p-4 bg-brand-blue/5 text-brand-blue font-bold rounded-2xl text-left flex items-center justify-between hover:bg-brand-blue/10 transition-colors"
                       >
                         <span className="flex items-center gap-2">
@@ -1679,6 +1701,7 @@ export default function RepertoireDetail({ repertoire, profile, onBack }: Repert
         <LiturgyViewer
           title={openLiturgyResource.title}
           url={openLiturgyResource.url}
+          date={repertoire.psalter_week ? undefined : repertoireDateKey}
           onClose={() => setOpenLiturgyResource(null)}
         />
       )}
