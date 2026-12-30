@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { BookText, Plus, Share2, Users, Loader2, FileDown, Music, Search, Edit3, ChevronDown, Globe, Lock, CloudCheck, CloudOff, WifiOff } from 'lucide-react';
 import { supabase, fetchAllRows } from '../lib/supabase';
+import { syncLibrary } from '../lib/chordLibrary';
 import { UserProfile, ChordBook, Chord, Mission } from '../types';
 import { exportChordsToPDF } from '../lib/pdfExport';
 import ChordEditor from './ChordEditor';
@@ -73,9 +74,7 @@ export default function ChordBooksList({ profile, onViewChords }: ChordBooksList
     const chordIds = ((itemData as any[]) || []).map(i => i.chord_id).filter(Boolean);
     if (chordIds.length === 0) return [];
     const chordIdSet = new Set(chordIds);
-    const { data, error } = await fetchAllRows<Chord>((from, to) =>
-      supabase.from('chords').select('*').order('title').range(from, to)
-    );
+    const { data, error } = await syncLibrary();
     if (error) throw error;
     return data.filter(c => chordIdSet.has(c.id));
   }
@@ -322,9 +321,7 @@ export default function ChordBooksList({ profile, onViewChords }: ChordBooksList
       // "Bad Request" (400). Busca a tabela inteira (paginada) e filtra no
       // app pelos ids do caderno — funciona com qualquer tamanho de caderno.
       const chordIdSet = new Set(chordIds);
-      const { data: allChords, error } = await fetchAllRows<Chord>((from, to) =>
-        supabase.from('chords').select('*').order('title').range(from, to)
-      );
+      const { data: allChords, error } = await syncLibrary();
       if (error) throw error;
       const chords = allChords.filter(c => chordIdSet.has(c.id));
 
@@ -369,9 +366,7 @@ export default function ChordBooksList({ profile, onViewChords }: ChordBooksList
 
   const fetchChordsForSelection = async () => {
     try {
-      const { data, error } = await fetchAllRows<Chord>((from, to) =>
-        supabase.from('chords').select('*').order('title').range(from, to)
-      );
+      const { data, error } = await syncLibrary();
       if (error) { console.error(error); return; }
       setAllAvailableChords(data);
     } catch (err) {

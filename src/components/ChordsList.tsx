@@ -24,6 +24,8 @@ import {
   Clock,
 } from 'lucide-react';
 import { supabase, fetchAllRows } from '../lib/supabase';
+import { syncLibrary } from '../lib/chordLibrary';
+import { useIncrementalList } from '../hooks/useIncrementalList';
 import { searchYoutubeForSong } from '../lib/youtubeSearch';
 import { useBackButton } from '../hooks/useBackButton';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
@@ -40,6 +42,8 @@ import {
   removeOfflineChordBook,
   isChordBookOffline,
 } from '../lib/offlineDb';
+
+const lyricsCache = new WeakMap<Chord, string>();
 
 export default function ChordsList({ profile, initialBookId, triggerNewChord }: { 
   profile: UserProfile | null, 
@@ -172,15 +176,16 @@ export default function ChordsList({ profile, initialBookId, triggerNewChord }: 
     if (profile) fetchUserNotebooks();
   }, [profile, activeBookId]);
 
+  const requestRef = useRef(0);
+  const shownKeyRef = useRef<string | null>(null);
+
   async function fetchUserNotebooks() {
     // Notebook selector functionality removed from general cards as per request
   }
 
   async function fetchAllAvailableChords() {
     try {
-      const { data, error } = await fetchAllRows<Chord>((from, to) =>
-        supabase.from('chords').select('*').order('title').range(from, to)
-      );
+      const { data, error } = await syncLibrary();
       if (error) { console.error(error); return; }
       // Filter out chords already in the notebook
       const existingIds = new Set(chords.map(c => c.id));
@@ -306,7 +311,20 @@ export default function ChordsList({ profile, initialBookId, triggerNewChord }: 
   }
 
   async function fetchChords() {
-    setLoading(true);
+    const listKey = activeBookId || 'all';
+    const request = ++requestRef.current;
+    const stale = () => request !== requestRef.current;
+    // Só mostra o "carregando" (e a cópia salva) ao trocar de lista; numa
+    // atualização, mantém o que já está na tela.
+    const firstLoad = shownKeyRef.current !== listKey;
+    if (firstLoad) setLoading(true);
+    const show = (list: Chord[]) => {
+      shownKeyRef.current = listKey;
+      setChords(list);
+      const cats = list.flatMap(c => c.category ? c.category.split(',').map(cat => cat.trim()) : []);
+      setCategories(Array.from(new Set(cats)).filter(Boolean));
+      setLoading(false);
+    };
     setChordsFetchError(null);
     try {
       if (activeBookId) {
@@ -380,9 +398,11 @@ export default function ChordsList({ profile, initialBookId, triggerNewChord }: 
         // filtrando no app pelos ids do caderno, evita o problema por
         // completo, e funciona com caderno de qualquer tamanho.
         const chordIdSet = new Set(chordIds);
-        const { data, error } = await fetchAllRows<Chord>((from, to) =>
-          supabase.from('chords').select('*').order('title').range(from, to)
-        );
+        const { data, error } = await syncLibrary(firstLoad ? cached => {
+          const mine = cached.filter(c => chordIdSet.has(c.id));
+          if (mine.length && !stale()) show(mine);
+        } : undefined);
+        if (stale()) return;
         if (error) throw error;
         const allChords = data.filter(c => chordIdSet.has(c.id));
 
@@ -407,6 +427,7 @@ export default function ChordsList({ profile, initialBookId, triggerNewChord }: 
           );
         }
 
+        shownKeyRef.current = listKey;
         setChords(allChords);
         setUsingOfflineData(false);
         const allCats = allChords.flatMap(c => 
@@ -426,12 +447,12 @@ export default function ChordsList({ profile, initialBookId, triggerNewChord }: 
         return;
       }
 
-      const { data, error } = await fetchAllRows<Chord>((from, to) =>
-        supabase.from('chords').select('*').order('title').range(from, to)
-      );
+      const { data, error } = await syncLibrary(firstLoad ? cached => { if (!stale()) show(cached); } : undefined);
+      if (stale()) return;
 
       if (error) throw error;
       const allChords = data;
+      shownKeyRef.current = listKey;
       setChords(allChords);
       
       // Extract unique categories
@@ -742,6 +763,17 @@ export default function ChordsList({ profile, initialBookId, triggerNewChord }: 
     '7d': 7 * 24 * 60 * 60 * 1000,
   };
 
+  const { count: visibleCount, sentinelRef } = useIncrementalList(
+    `${activeBookId}|${searchTerm}|${selectedCategory}|${recentFilter}`
+  );
+
+  // A letra normalizada é calculada uma vez por cifra, não a cada tecla.
+  const lyricsNorm = (c: Chord) => {
+    let v = lyricsCache.get(c);
+    if (v === undefined) { v = normalizedSearch(stripChords(c.content || '')); lyricsCache.set(c, v); }
+    return v;
+  };
+
   const filteredChords = chords
     .filter(c => {
       const searchLower = searchTerm.toLowerCase();
@@ -763,7 +795,7 @@ export default function ChordsList({ profile, initialBookId, triggerNewChord }: 
 
       const titleNorm = normalizedSearch(c.title);
       const artistNorm = normalizedSearch(c.artist);
-      const contentNorm = c.content ? normalizedSearch(stripChords(c.content)) : '';
+      const contentNorm = c.content ? lyricsNorm(c) : '';
 
       const matchesSearch = searchTerms.every(term => 
         titleNorm.includes(term) || 
@@ -1063,7 +1095,7 @@ export default function ChordsList({ profile, initialBookId, triggerNewChord }: 
         </div>
       ) : (
         <div className="flex flex-col gap-2">
-          {filteredChords.map((chord) => (
+          {filteredChords.slice(0, visibleCount).map((chord) => (
             <div 
               key={chord.id}
               className="group bg-white rounded-xl px-4 py-2.5 shadow-sm hover:shadow-md transition-all border border-slate-100 hover:border-brand-blue/30 cursor-pointer flex items-center gap-4"
@@ -1131,6 +1163,7 @@ export default function ChordsList({ profile, initialBookId, triggerNewChord }: 
               </div>
             </div>
           ))}
+          {visibleCount < filteredChords.length && <div ref={sentinelRef} className="h-10" />}
           
           {canModifyChords && (
             <button 

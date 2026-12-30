@@ -37,7 +37,9 @@ import {
   Move,
   X
 } from 'lucide-react';
-import { supabase, fetchAllRows } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
+import { syncLibrary } from '../lib/chordLibrary';
+import { useIncrementalList } from '../hooks/useIncrementalList';
 
 // Ícone da "logo" do Spotify (círculo + três ondas) — mesmo desenho usado no
 // botão de Spotify do ChordViewer.tsx, pra manter a identidade visual igual
@@ -628,9 +630,7 @@ export default function RepertoireDetail({ repertoire, profile, onBack }: Repert
 
   async function fetchLibrary() {
     try {
-      const { data, error } = await fetchAllRows<Chord>((from, to) =>
-        supabase.from('chords').select('*').order('title', { ascending: true }).range(from, to)
-      );
+      const { data, error } = await syncLibrary(setAvailableChords);
 
       if (error) throw error;
       setAvailableChords(data);
@@ -791,6 +791,8 @@ export default function RepertoireDetail({ repertoire, profile, onBack }: Repert
       availableChords.flatMap(c => (c.category ? c.category.split(',').map(cat => cat.trim()) : []))
     )
   ).filter((c): c is string => !!c && c.length > 0).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+  const { count: visibleCount, sentinelRef } = useIncrementalList(`${searchQuery}|${addSearchCategory}|${targetSection}`);
 
   const filteredLibrary = availableChords
     .filter(c => {
@@ -1190,7 +1192,7 @@ export default function RepertoireDetail({ repertoire, profile, onBack }: Repert
               </div>
 
               <div className="grid grid-cols-1 gap-3 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
-                {filteredLibrary.map(chord => {
+                {filteredLibrary.slice(0, visibleCount).map(chord => {
                   // Marca visualmente uma música que já está na seção sendo
                   // editada (targetSection), pra não ficar sem indicação de
                   // qual já foi escolhida antes de tentar adicionar de novo.
@@ -1244,6 +1246,7 @@ export default function RepertoireDetail({ repertoire, profile, onBack }: Repert
                   </div>
                   );
                 })}
+                {visibleCount < filteredLibrary.length && <div ref={sentinelRef} className="h-10 shrink-0" />}
                 {filteredLibrary.length === 0 && (
                   <div className="text-center py-20 bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200">
                     <p className="text-slate-400 italic">Nenhuma música encontrada na busca.</p>
