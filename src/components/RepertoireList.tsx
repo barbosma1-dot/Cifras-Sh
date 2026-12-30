@@ -459,7 +459,14 @@ export default function RepertoireList({ profile, initialMissionId, initialReper
                 const isLight = item.color === 'white';
                 
                 return (
-                  <div key={item.id} className="bg-white p-3 rounded-2xl border border-slate-100 hover:border-brand-blue/30 transition-all flex items-center justify-between group shadow-sm">
+                  <div
+                    key={item.id}
+                    onClick={() => setSelectedRepertoire(item)}
+                    onKeyDown={(e) => { if (e.target === e.currentTarget && e.key === 'Enter') setSelectedRepertoire(item); }}
+                    role="button"
+                    tabIndex={0}
+                    className="cursor-pointer active:scale-[0.99] bg-white p-3 rounded-2xl border border-slate-100 hover:border-brand-blue/30 transition-all flex items-center justify-between group shadow-sm"
+                  >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
                       <div className={`w-11 h-11 shrink-0 rounded-xl flex flex-col items-center justify-center border shadow-sm
                         ${bgColor} ${isLight ? 'text-slate-500' : 'text-white'}`}>
@@ -489,7 +496,7 @@ export default function RepertoireList({ profile, initialMissionId, initialReper
                     </div>
                     <div className="flex items-center gap-2 shrink-0 ml-2">
                       <button
-                        onClick={() => setRepertoireToDelete(item)}
+                        onClick={(e) => { e.stopPropagation(); setRepertoireToDelete(item); }}
                         className="p-2 bg-red-50 text-red-400 rounded-lg hover:bg-red-500 hover:text-white transition-all"
                         title="Excluir repertório"
                       >
