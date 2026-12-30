@@ -67,9 +67,9 @@
 
 .sh-rep[data-lit] {
   --lit-ink: color-mix(in srgb, var(--lit) 55%, black);
-  --lit-card: color-mix(in srgb, var(--lit) 7%, white);
-  --lit-chip: color-mix(in srgb, var(--lit) 14%, white);
-  --lit-line: color-mix(in srgb, var(--lit) 35%, white);
+  --lit-card: color-mix(in srgb, var(--lit) 11%, white);
+  --lit-chip: color-mix(in srgb, var(--lit) 24%, white);
+  --lit-line: color-mix(in srgb, var(--lit) 55%, white);
 }
 :root[data-theme="dark"] .sh-rep[data-lit] {
   --lit-ink: color-mix(in srgb, var(--lit) 55%, white);
@@ -79,12 +79,12 @@
 }
 
 /* fundo da área inteira da tela (sem recortar as janelas em tela cheia) */
-main:has(.sh-rep[data-lit="white"]) { background-color: color-mix(in srgb, #c9a64f 11%, var(--lit-base, white)); }
-main:has(.sh-rep[data-lit="gold"]) { background-color: color-mix(in srgb, #f5a800 11%, var(--lit-base, white)); }
-main:has(.sh-rep[data-lit="blue"]) { background-color: color-mix(in srgb, #2563eb 11%, var(--lit-base, white)); }
-main:has(.sh-rep[data-lit="green"]) { background-color: color-mix(in srgb, #10b981 11%, var(--lit-base, white)); }
-main:has(.sh-rep[data-lit="red"]) { background-color: color-mix(in srgb, #f43f5e 11%, var(--lit-base, white)); }
-main:has(.sh-rep[data-lit="purple"]) { background-color: color-mix(in srgb, #8b5cf6 11%, var(--lit-base, white)); }
+main:has(.sh-rep[data-lit="white"]) { background-color: color-mix(in srgb, #c9a64f 22%, var(--lit-base, white)); }
+main:has(.sh-rep[data-lit="gold"]) { background-color: color-mix(in srgb, #f5a800 22%, var(--lit-base, white)); }
+main:has(.sh-rep[data-lit="blue"]) { background-color: color-mix(in srgb, #2563eb 22%, var(--lit-base, white)); }
+main:has(.sh-rep[data-lit="green"]) { background-color: color-mix(in srgb, #10b981 22%, var(--lit-base, white)); }
+main:has(.sh-rep[data-lit="red"]) { background-color: color-mix(in srgb, #f43f5e 22%, var(--lit-base, white)); }
+main:has(.sh-rep[data-lit="purple"]) { background-color: color-mix(in srgb, #8b5cf6 22%, var(--lit-base, white)); }
 :root[data-theme="dark"] main { --lit-base: #0b0b0d; }
 
 /* cabeçalho com faixa forte da cor */
@@ -101,3 +101,6 @@ main:has(.sh-rep[data-lit="purple"]) { background-color: color-mix(in srgb, #8b5
 :root .sh-rep[data-lit][data-lit] :is([class~="text-brand-blue"], [class~="text-brand-orange"]):not(.fixed, .fixed *) { color: var(--lit-ink); }
 :root .sh-rep[data-lit][data-lit] [class~="bg-brand-blue"]:not(.fixed, .fixed *) { background-color: color-mix(in srgb, var(--lit) 55%, black); }
 :root .sh-rep[data-lit][data-lit] [class~="bg-brand-blue"] [class~="text-brand-orange"] { color: color-mix(in srgb, var(--lit) 25%, white); }
+
+/* título de cada seção com marcador na cor litúrgica */
+.sh-rep[data-lit] h3[class~="uppercase"]:not(.fixed *) { border-left: 5px solid var(--lit); padding-left: 8px; }
