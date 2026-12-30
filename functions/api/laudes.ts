@@ -1,14 +1,8 @@
 import * as cheerio from "cheerio";
 
-// Laudes (Liturgia das Horas) da Paulus.
-//
-// Por que existe: antes o app abria a página da Paulus dentro de um iframe.
-// No celular isso falhava (o site, ou o próprio navegador, recusa exibir a
-// página dentro de outro site) e a tela ficava parada, sem mensagem. Aqui a
-// página é buscada NO SERVIDOR (como já é feito com a Liturgia Diária em
-// liturgy.ts), reduzida a texto limpo e devolvida em JSON. O app guarda esse
-// texto no aparelho para usar offline.
-const SOURCE_URL = "https://www.paulus.com.br/portal/liturgia-diaria-das-horas/";
+// Laudes (Liturgia das Horas) por DATA: ?date=AAAA-MM-DD (vazio = hoje).
+// Fonte: Oratio, que publica uma página estática por dia com o texto completo.
+const BASE = "https://oratioapp.com.br/liturgia-das-horas";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -16,120 +10,62 @@ const json = (body: unknown, status = 200) =>
     headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 
-export const onRequestGet = async () => {
+export const onRequestGet = async (context: any) => {
+  const param = new URL(context.request.url).searchParams.get("date");
+  // sem data: "hoje" no fuso de Brasília
+  const date = param || new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: "Data inválida." }, 400);
+  const source = `${BASE}/${date.replace(/-/g, "/")}/laudes/`;
+  const br = date.split("-").reverse().join("/");
+
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
-
-    let response: Response;
-    try {
-      response = await fetch(SOURCE_URL, {
-        signal: controller.signal,
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Mobile Safari/537.36",
-          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-          "Accept-Language": "pt-BR,pt;q=0.9",
-          Referer: "https://www.paulus.com.br/",
-          "Cache-Control": "no-cache",
-        },
-      });
-    } finally {
-      clearTimeout(timer);
-    }
-
-    if (!response.ok) {
-      return json(
-        { error: `O site da Paulus respondeu com erro (${response.status}). Tente de novo em alguns minutos.` },
-        502
-      );
-    }
-
-    const html = await response.text();
-    const parsed = parseLaudesHtml(html);
-
-    if (!parsed.text || parsed.text.length < 300) {
-      return json(
-        {
-          error:
-            'Não foi possível ler o texto das Laudes desta vez (o site pode ter mudado). Use "Abrir no site" para ver a página original.',
-        },
-        502
-      );
-    }
-
-    return json({
-      title: "Laudes (Liturgia das Horas)",
-      dayLabel: parsed.dayLabel,
-      text: parsed.text,
-      source: SOURCE_URL,
-      fetchedAt: new Date().toISOString(),
+    const response = await fetch(source, {
+      signal: AbortSignal.timeout(12000),
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; CifrasShalom)", "Accept-Language": "pt-BR" },
     });
+    if (response.status === 404) return json({ error: `As Laudes de ${br} ainda não foram publicadas na fonte.` }, 404);
+    if (!response.ok) return json({ error: `A fonte das Laudes respondeu com erro (${response.status}).` }, 502);
+
+    const parsed = parseLaudesHtml(await response.text());
+    if (parsed.text.length < 800) return json({ error: "Não foi possível ler o texto das Laudes. Use \"Abrir no site\"." }, 502);
+
+    return json({ date, dayLabel: parsed.dayLabel, text: parsed.text, source, fetchedAt: new Date().toISOString() });
   } catch (err: any) {
-    const timedOut = err?.name === "AbortError";
-    return json(
-      {
-        error: timedOut
-          ? "O site da Paulus demorou demais para responder. Tente de novo em alguns minutos."
-          : `Falha ao buscar as Laudes (${err?.message || "erro desconhecido"}).`,
-      },
-      timedOut ? 504 : 500
-    );
+    return json({ error: `Falha ao buscar as Laudes (${err?.message || "erro desconhecido"}).` }, 500);
   }
 };
 
-// Linhas que marcam o fim do conteúdo útil (rodapé, loja, comentários...).
-const END_MARKERS =
-  /^(compartilhe|compartilhar|deixe (seu|um) coment|coment[aá]rios?|produtos? relacionados|adicionar ao carrinho|comprar|newsletter|cadastre|siga a paulus|fale conosco|todos os direitos)/i;
+const BLOCK = /^(p|div|section|article|li|ul|ol|blockquote|h[1-6]|table|tr)$/;
 
-// Linhas soltas de navegação/ferramentas que não fazem parte da oração.
-const JUNK_LINES = new Set([
-  "voltar", "próximo", "proximo", "anterior", "compartilhar", "whatsapp", "facebook",
-  "twitter", "telegram", "imprimir", "a+", "a-", "aumentar fonte", "diminuir fonte",
-]);
-
-function parseLaudesHtml(html: string): { text: string; dayLabel: string | null } {
+export function parseLaudesHtml(html: string): { text: string; dayLabel: string | null } {
   const $ = cheerio.load(html);
+  const dayLabel =
+    $('meta[name="description"]').attr("content")?.match(/:\s*(.+?)\.?$/)?.[1] || null;
+  $("script, style, noscript, iframe, nav, header, footer, form, button, svg, select, aside, img").remove();
 
-  $("script, style, noscript, iframe, ins, nav, header, footer, form, aside, button, svg, select").remove();
-  $(
-    '[id*="cookie" i], [class*="cookie" i], [class*="banner" i], [class*="publicidade" i], [class*="social" i], [class*="share" i], [class*="comment" i], [class*="breadcrumb" i], [class*="sidebar" i], [class*="widget" i]'
-  ).remove();
+  const walk = (node: any): string => {
+    if (node.type === "text") return String(node.data).replace(/\s+/g, " ");
+    if (node.type !== "tag") return "";
+    if (node.name === "br") return "\n";
+    const inner = (node.children || []).map(walk).join("");
+    if (/^h[1-6]$/.test(node.name)) return `\n\n## ${inner.trim()}\n\n`;
+    return BLOCK.test(node.name) ? `\n\n${inner}\n\n` : inner;
+  };
+  const root = ($("main")[0] || $("body")[0]) as any;
+  const lines = walk(root).split("\n").map((l) => l.trim());
 
-  const candidates = ["article", "main", ".entry-content", ".post-content", "#content", ".content"];
-  let root = $("body");
-  for (const sel of candidates) {
-    const el = $(sel);
-    // Pega o primeiro candidato que realmente tenha bastante texto.
-    if (el.length > 0 && el.first().text().trim().length > 500) {
-      root = el.first();
-      break;
-    }
-  }
-
-  const blocks: string[] = [];
-  root.find("h1, h2, h3, h4, h5, p, li").each((_, el) => {
-    // Evita repetir texto quando há <li><p>..</p></li> aninhado.
-    if ($(el).find("p, li, h1, h2, h3, h4, h5").length > 0) return;
-    const txt = $(el).text().replace(/\s+/g, " ").trim();
-    if (txt) blocks.push(txt);
-  });
-
-  // Começa no cabeçalho do dia ("DIA 16 – QUARTA-FEIRA"), se existir.
-  const dayRe = /^dia\s+\d{1,2}\s*[–—-]\s*\S+/i;
-  let start = blocks.findIndex((b) => dayRe.test(b));
-  if (start < 0) start = 0;
-  const dayLabel = blocks[start] && dayRe.test(blocks[start]) ? blocks[start] : null;
+  let start = lines.findIndex((l) => l.startsWith("℣"));
+  if (start < 0) start = lines.findIndex((l) => /^## Hino/.test(l));
+  if (start < 0) return { text: "", dayLabel };
 
   const out: string[] = [];
-  for (let i = start; i < blocks.length; i++) {
-    const b = blocks[i];
-    if (i > start && END_MARKERS.test(b)) break;
-    if (JUNK_LINES.has(b.toLowerCase())) continue;
-    if (out[out.length - 1] === b) continue; // repetido em seguida
-    out.push(b);
+  let latin = false;
+  for (const l of lines.slice(start)) {
+    if (/^(←|Hora anterior|Próxima Hora|Compartilhar)/.test(l)) break;
+    if (/Messias et Praecursor|^.{0,3}Benedíctus Dóminus/.test(l)) latin = true; // pula a versão em latim
+    else if (latin && /^(Ant\b|## (Preces|Oração))/.test(l)) latin = false;
+    if (latin || /^(## )?(Português \| Latim|Copiar esta Hora|Imprimir|100%)$/.test(l)) continue;
+    out.push(l);
   }
-
-  const text = out.join("\n\n").replace(/\n{3,}/g, "\n\n").trim();
-  return { text, dayLabel };
+  return { text: out.join("\n").replace(/\n{3,}/g, "\n\n").trim(), dayLabel };
 }
