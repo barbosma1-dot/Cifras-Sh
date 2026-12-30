@@ -855,10 +855,10 @@ export default function RepertoireDetail({ repertoire, profile, onBack }: Repert
   const textShadow = '0 2px 10px rgba(0,0,0,.65)';
 
   return (
-    <div className="space-y-6 sh-rep">
+    <div className="space-y-6 sh-rep" data-lit={repertoire.color || 'white'}>
       <div
         ref={heroRef}
-        className={`relative overflow-hidden rounded-3xl shadow-sm border ${hasCover ? 'border-transparent bg-slate-900' : 'bg-white border-slate-100'}`}
+        className={`lit-hero relative overflow-hidden rounded-3xl shadow-sm border ${hasCover ? 'border-transparent bg-slate-900' : 'bg-white border-slate-100'}`}
       >
         {hasCover && (
           <>
