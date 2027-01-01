@@ -123,6 +123,10 @@ export default function RepertoireList({ profile, initialMissionId, initialReper
   }, [profile]);
 
   async function doFetchOnline() {
+    // Repertórios que aparecem para TODOS os usuários logados, com ou sem missão.
+    const GLOBAL_REPERTOIRE_IDS = [
+      'b48b65ea-01b5-425e-9892-ae35a7b88bfe', // Missa Réveillon Sol Mãe de Deus
+    ];
     const userId = profile?.id || (profile as any)?.uid;
 
     // Fetch missions the user belongs to
@@ -179,7 +183,7 @@ export default function RepertoireList({ profile, initialMissionId, initialReper
       const { data: fallbackReps } = await supabase
         .from('repertoires')
         .select('*')
-        .eq('responsible_id', userId)
+        .or(`responsible_id.eq.${userId},id.in.(${GLOBAL_REPERTOIRE_IDS.join(',')})`)
         .order('date', { ascending: false });
       setRepertoires(fallbackReps || []);
       return;
@@ -189,9 +193,9 @@ export default function RepertoireList({ profile, initialMissionId, initialReper
     let query = supabase.from('repertoires').select('*');
 
     if (missionIds.length > 0) {
-      query = query.or(`mission_id.in.(${missionIds.join(',')}),responsible_id.eq.${userId}`);
+      query = query.or(`mission_id.in.(${missionIds.join(',')}),responsible_id.eq.${userId},id.in.(${GLOBAL_REPERTOIRE_IDS.join(',')})`);
     } else {
-      query = query.eq('responsible_id', userId);
+      query = query.or(`responsible_id.eq.${userId},id.in.(${GLOBAL_REPERTOIRE_IDS.join(',')})`);
     }
 
     const { data, error } = await query.order('date', { ascending: false });
